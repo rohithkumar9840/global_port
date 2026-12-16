@@ -1,0 +1,84 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Global Port</title>
+<style>
+:root{--a:#0b6170;--b:#14a3a0;--bg:#eef4f6;--card:#fff;--ink:#14262e;--line:#d3e0e4;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e191e;--card:#18272e;--ink:#e8f1f3;--line:#2d434c;color-scheme:dark}}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+body.recruiter{--a:#53308c;--b:#9461d1}body.admin{--a:#8c2f1f;--b:#d0663a}
+header{background:linear-gradient(120deg,var(--a),var(--b));color:#fff;padding:36px max(16px,calc(50% - 450px)) 64px}
+h1{margin:0;font-size:2.4rem;letter-spacing:-.02em}
+main{max-width:900px;margin:-36px auto 0;padding:0 16px 40px}
+form,.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+form{background:var(--card);padding:16px;border-radius:16px;box-shadow:0 8px 24px #0002}
+textarea{width:100%;box-sizing:border-box;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+input,select,button{font:inherit;padding:11px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+input{flex:1 1 180px}
+input:focus,select:focus,button:focus-visible{outline:3px solid var(--b);outline-offset:1px}
+button{background:var(--a);color:#fff;border:0;cursor:pointer;font-weight:600}
+button:hover{filter:brightness(1.15)}
+h2{margin:28px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px}
+.card{background:var(--card);border-radius:16px;padding:18px;box-shadow:0 4px 14px #0001;border-left:6px solid var(--b);overflow-wrap:anywhere}
+.card b{display:block;font-size:1.4rem}
+#bot{position:fixed;right:12px;bottom:12px;width:min(320px,calc(100% - 24px));box-sizing:border-box;background:var(--card);border:2px solid var(--a);border-radius:14px;padding:10px}
+#bot summary{cursor:pointer;font-weight:600}#log{max-height:240px;overflow:auto;white-space:pre-wrap}main{padding-bottom:90px!important}
+</style></head><body><header><h1>Global Port</h1><div id="who">Find your next job</div></header><main id="m"></main>
+<details id="bot"><summary>Ask a question</summary><div id="log" aria-live="polite"></div><form id="ask"><input id="q" placeholder="Your question" aria-label="Your question" required><button>Send</button></form></details>
+<script>
+const m=document.getElementById('m'),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let cv='',rec=null
+const pct=id=>rec?.matches.find(x=>x.id===id)?.score||0
+m.addEventListener('input',e=>{if(e.target.id==='cv')cv=e.target.value})
+let token=sessionStorage.getItem('t')
+async function api(url,body){
+  const r=await fetch('/api/'+url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:token||''},body:body&&JSON.stringify(body)})
+  const d=await r.json()
+  if(!r.ok){if(r.status===401&&url!=='login')logout();alert(d.error);throw Error(d.error)}
+  return d
+}
+function logout(){log.textContent='';cv='';rec=null;token=null;sessionStorage.clear();show()}
+const card=(h,p,extra='')=>`<div class="card"><b>${esc(h)}</b>${esc(p)}<div class="row">${extra}</div></div>`
+const btn=(url,label,status)=>`<button data-url="${url}" data-status="${status||''}">${label}</button>`
+const section=(t,items)=>`<h2>${t}</h2><div class="grid">${items.join('')||'<p>Nothing here yet.</p>'}</div>`
+async function show(){
+  if(!token){
+    document.body.className='';who.textContent='Find your next job'
+    m.innerHTML=`<h2>Log in</h2><form id="login"><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password" required><button>Log in</button></form>
+    <h2>Create account</h2><form id="register"><input name="name" placeholder="Name" required><input name="email" type="email" placeholder="Email" required><input name="password" type="password" placeholder="Password (8+)" minlength="8" required><select name="role"><option value="seeker">Job seeker</option><option value="recruiter">Recruiter</option></select><button>Register</button></form>`
+    return
+  }
+  const {me,jobs,apps,recruiters,log:activity}=await api('dashboard')
+  document.body.className=me.role
+  who.textContent=`${me.name}, ${{seeker:'job seeker',recruiter:'recruiter',admin:'admin'}[me.role]} dashboard`
+  let h=`<div class="row">${btn('logout','Log out')}${btn('refresh','Refresh')}</div><div class="grid">${card(jobs.length,'Jobs')}${card(apps.length,'Applications')}${me.role==='admin'?card(recruiters.length,'Recruiters'):card(apps.filter(a=>a.status==='Interview').length,'Interviews')}</div>`
+  if(me.role==='seeker')h+= `<h2>ATS resume maker</h2><form id="maker"><input name="Name" placeholder="Full name" required><input name="Contact" placeholder="Email and phone" required><input name="Summary" placeholder="Short summary" required><input name="Skills" placeholder="Skills, comma separated" required><input name="Education" placeholder="Education" required><input name="Projects" placeholder="Projects"><input name="Experience" placeholder="Experience"><button>Build resume</button></form>`+'<h2>Your resume</h2><textarea id="cv" rows="6" placeholder="Paste resume text before applying">'+esc(cv)+'</textarea><div class="row"><button id="rec">Recommend jobs for me</button><button id="dl">Download resume</button></div>'+(rec?'<div class="card">'+esc(rec.tips)+'</div>':'')+section('Open jobs',[...jobs].sort((x,y)=>pct(y.id)-pct(x.id)).map(j=>card(j.title,`${j.company}, ${j.country}${rec?`, ${pct(j.id)}% skill match`:''}`,apps.some(a=>a.job===j.id)?'Applied':btn('apply/'+j.id,'Apply'))))+section('My applications',apps.map(a=>card(a.title,a.status+(a.slot?', proposed interview '+a.slot:''))))
+  if(me.role==='recruiter')h+=(me.approved?`<h2>Post a job</h2><form id="jobs"><input name="title" placeholder="Job title" required><input name="company" placeholder="Company" required><input name="country" placeholder="Country" required><input name="skills" placeholder="Preferred skills, comma separated" required><button>Post job</button></form>`:'<p>Waiting for admin approval.</p>')+section('My jobs',jobs.map(j=>card(j.title,j.country+', prefers: '+(j.skills||''),btn('rank/'+j.id,'Rank resumes'))))+section('Applicants',[...apps].sort((x,y)=>(y.score??-1)-(x.score??-1)).map(a=>card(a.name,`${a.title}, ${a.email}, ${a.status}${a.score==null?'':`. ${a.method}: ${a.score}/100. ${a.reason}`}`,['Shortlisted','Interview','Rejected'].map(s=>btn('status/'+a.id,s,s)).join(''))))
+  if(me.role==='admin')h+=section('Recruiters',recruiters.map(r=>card(r.name,r.email,r.approved?'Approved':btn('approve/'+r.id,'Approve'))))+section('Activity log',activity.map(x=>card(x.entry,new Date(x.time).toLocaleString())))+section('All jobs',jobs.map(j=>card(j.title,j.company)))+section('All applications',apps.map(a=>card(a.name,`${a.title}, ${a.status}`)))
+  m.innerHTML=h
+}
+m.addEventListener('submit',async e=>{
+  e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f)),r=f.id==='maker'?null:await api(f.id,d)
+  if(f.id==='maker'){
+    cv=Object.entries(d).filter(([,v])=>v.trim()).map(([k,v])=>k==='Name'||k==='Contact'?v:k.toUpperCase()+'\n'+v).join('\n\n')
+    document.getElementById('cv').value=cv;return
+  }
+  if(f.id==='login'){token=r.token;sessionStorage.setItem('t',token)}
+  if(f.id==='register'){alert('Account created. Now log in.');f.reset();return}
+  show()
+})
+m.addEventListener('click',async e=>{
+  if(e.target.id==='dl'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([cv],{type:'text/plain'}));l.download='resume.txt';l.click();return}
+  if(e.target.id==='rec'){rec=await api('recommend',{resume:cv});return show()}
+  const {url,status}=e.target.dataset;if(!url)return
+  if(url==='logout')return logout()
+  if(url!=='refresh')await api(url,{status,resume:cv})
+  show()
+})
+ask.addEventListener('submit',async e=>{
+  e.preventDefault();const message=q.value;q.value=''
+  if(!token){log.append('Log in to chat.\n');return}
+  log.append('You: '+message+'\n')
+  const {reply}=await api('chat',{message})
+  log.append('Assistant: '+reply+'\n');log.scrollTop=log.scrollHeight
+})
+show()
+</script></body></html>
