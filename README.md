@@ -6,6 +6,13 @@ Job portal with job seeker, recruiter and admin dashboards. Node.js, Express, JS
     npm start
 Open http://localhost:3000. The admin password is printed on the first run (or set ADMIN_PASSWORD).
 
+
+## Screenshots
+
+![Login page](screenshots/login.png)
+![Dashboard](screenshots/dashboard.png)
+![Resume builder](screenshots/resume.png)
+![Ask a question](screenshots/ask.png)
 ## Resume ranking
 Recruiters set preferred skills, then click Rank resumes. Set ANTHROPIC_API_KEY before `npm start` for AI scoring (resume text is sent to the API); otherwise keyword matching is used. Scores only sort applicants; the recruiter decides.
 
